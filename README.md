@@ -74,8 +74,8 @@ Your keystrokes are only used to animate the paws. Nothing is logged or sent any
 ## Releasing an update
 
 1. Change the code (`windows/Meshmesh.cs`, `mac/Sources/*.swift`).
-2. Push a new tag: `git tag v1.0.1 && git push origin v1.0.1`
-   (or create a release with a new tag on GitHub).
+2. On GitHub: **Releases → Draft a new release**, type a new tag like `v1.0.1`, and press **Publish release**
+   (or push the tag: `git tag v1.0.1 && git push origin v1.0.1`).
 3. GitHub Actions builds both apps and publishes the release. Installed copies update themselves within a few hours (or right away from the menu → *Check for updates*).
 
 ## Building locally

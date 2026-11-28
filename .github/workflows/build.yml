@@ -1,11 +1,13 @@
 name: Build & Release
 
-# Every push builds Windows + Mac. Pushing a tag like v1.0.1 also publishes a GitHub Release,
-# which the installed apps pick up as an update automatically.
+# Every push builds Windows + Mac. Publishing a GitHub Release (or pushing a tag like v1.0.1)
+# builds that version and attaches the apps to the release; installed copies update themselves.
 on:
   push:
     branches: [main]
     tags: ['v*']
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
