@@ -1,0 +1,113 @@
+name: Build & Release
+
+# Every push builds Windows + Mac. Pushing a tag like v1.0.1 also publishes a GitHub Release,
+# which the installed apps pick up as an update automatically.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set version from tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart('v')
+          (Get-Content windows/Meshmesh.cs -Raw -Encoding utf8) -replace 'public const string Version = "[^"]*"', "public const string Version = `"$v`"" | Set-Content windows/Meshmesh.cs -Encoding utf8
+
+      - name: Build
+        shell: cmd
+        working-directory: windows
+        run: '"%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize+ /codepage:65001 /win32icon:icon.ico /out:Meshmesh.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll Meshmesh.cs'
+
+      - name: Render previews (sanity check)
+        shell: pwsh
+        working-directory: windows
+        run: |
+          foreach ($s in @(@('cat','0'), @('lizard','1'), @('croc','2'))) {
+            Start-Process -FilePath .\Meshmesh.exe -ArgumentList '--snapshot', "preview-win-$($s[0]).png", 'angry', '0', '0', '2', '#ECEEF4', $s[1] -Wait
+          }
+          Get-ChildItem preview-win-*.png
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            windows/Meshmesh.exe
+            windows/preview-win-*.png
+
+  mac:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set version from tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          sed -i '' -E "s/let appVersion = \"[^\"]*\"/let appVersion = \"$v\"/" mac/Sources/App.swift
+
+      - name: Import signing certificate
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+        if: env.MAC_CERT_P12 != ''
+        run: |
+          KC="$RUNNER_TEMP/build.keychain-db"
+          echo "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p ci "$KC"
+          security set-keychain-settings "$KC"
+          security unlock-keychain -p ci "$KC"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k ci "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          ID=$(security find-identity -p codesigning "$KC" | grep -m1 -oE '[0-9A-F]{40}' || true)
+          echo "Identity: $ID"
+          echo "MAC_SIGN_IDENTITY=$ID" >> "$GITHUB_ENV"
+          echo "MAC_KEYCHAIN=$KC" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: ./mac/build.sh
+
+      - name: Render previews (sanity check)
+        run: |
+          B=mac/build/Meshmesh.app/Contents/MacOS/Meshmesh
+          $B --snapshot mac/build/preview-mac-cat.png angry 0 0 0 2
+          $B --snapshot mac/build/preview-mac-lizard.png type 1 0 3 2
+          $B --snapshot mac/build/preview-mac-croc.png angry 2 3 1 2
+          codesign -dvv mac/build/Meshmesh.app 2>&1 | head -12
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: |
+            mac/build/Meshmesh-mac.zip
+            mac/build/preview-mac-*.png
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          FILES="windows/Meshmesh.exe mac/Meshmesh-mac.zip"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" $FILES --clobber
+          else
+            gh release create "$TAG" $FILES --title "Meshmesh $TAG" --notes "Download for Windows: Meshmesh.exe — for Mac: Meshmesh-mac.zip. Installed copies update themselves."
+          fi

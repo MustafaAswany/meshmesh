@@ -1,0 +1,4 @@
+mac/build/
+windows/*.exe
+windows/*.png
+.DS_Store
