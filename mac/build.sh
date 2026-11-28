@@ -3,7 +3,7 @@
 # Needs Xcode command line tools. Optional: MAC_SIGN_IDENTITY to sign with a certificate.
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION="$(grep -m1 'let appVersion' Sources/App.swift | sed -E 's/.*"(.*)".*/\1/')"
+VERSION="$(grep -m1 'let appVersion' Sources/main.swift | sed -E 's/.*"(.*)".*/\1/')"
 rm -rf build && mkdir -p build
 for arch in arm64 x86_64; do
   swiftc -O -target "$arch-apple-macos11.0" -o "build/Meshmesh-$arch" Sources/*.swift

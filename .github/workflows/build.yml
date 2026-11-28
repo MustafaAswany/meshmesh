@@ -54,7 +54,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           v="${GITHUB_REF_NAME#v}"
-          sed -i '' -E "s/let appVersion = \"[^\"]*\"/let appVersion = \"$v\"/" mac/Sources/App.swift
+          sed -i '' -E "s/let appVersion = \"[^\"]*\"/let appVersion = \"$v\"/" mac/Sources/main.swift
 
       - name: Import signing certificate
         env:
