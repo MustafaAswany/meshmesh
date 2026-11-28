@@ -111,3 +111,22 @@ jobs:
           else
             gh release create "$TAG" $FILES --title "Meshmesh $TAG" --notes "Download for Windows: Meshmesh.exe — for Mac: Meshmesh-mac.zip. Installed copies update themselves."
           fi
+
+  # Puts the rendered previews on the ci-previews branch so they can be checked without downloading artifacts.
+  previews:
+    if: always() && !startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: art
+      - name: Push previews
+        run: |
+          mkdir out && find art -name 'preview-*.png' -exec cp {} out/ \; || true
+          cd out
+          echo "${{ needs.windows.result }} ${{ needs.mac.result }} ${{ github.sha }}" > status.txt
+          git init -q -b ci-previews
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "previews for ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-previews
