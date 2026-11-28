@@ -31,5 +31,18 @@ foreach ($folder in @([Environment]::GetFolderPath('Programs'), [Environment]::G
 }
 Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Meshmesh' -Value "`"$exe`""
 
+# Show up in Settings > Apps so it can be uninstalled like any other app
+$u = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Meshmesh'
+New-Item -Path $u -Force | Out-Null
+$ver = (Get-Item $exe).VersionInfo.ProductVersion
+Set-ItemProperty -Path $u -Name DisplayName -Value 'Meshmesh'
+Set-ItemProperty -Path $u -Name DisplayIcon -Value "$exe,0"
+Set-ItemProperty -Path $u -Name Publisher -Value 'Mustafa Alaswany'
+Set-ItemProperty -Path $u -Name InstallLocation -Value $dir
+Set-ItemProperty -Path $u -Name UninstallString -Value "`"$exe`" --uninstall"
+Set-ItemProperty -Path $u -Name URLInfoAbout -Value 'https://github.com/MustafaAswany/meshmesh'
+Set-ItemProperty -Path $u -Name NoModify -Value 1 -Type DWord
+Set-ItemProperty -Path $u -Name NoRepair -Value 1 -Type DWord
+
 Start-Process $exe
 Write-Host 'Done! Meshmesh is on your desktop. Right-click it for the menu.'

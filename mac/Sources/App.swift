@@ -319,6 +319,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(item(T("Meshmesh ", "مشمش ") + "v" + appVersion) {
             if let u = URL(string: "https://github.com/" + appRepo) { NSWorkspace.shared.open(u) }
         })
+        menu.addItem(item(T("Uninstall Meshmesh…", "إلغاء التثبيت…")) { [weak self] in self?.uninstall() })
         menu.addItem(item(T("Quit", "خروج")) { NSApp.terminate(nil) })
         return menu
     }
@@ -361,6 +362,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ n: Notification) { saveSettings() }
+
+    // Removes the login item and settings, moves the app to the Trash and quits.
+    func uninstall() {
+        let a = NSAlert()
+        a.messageText = T("Remove Meshmesh from this Mac?", "متأكد إنك عايز تمسح مشمش من الجهاز؟")
+        a.addButton(withTitle: T("Remove", "امسح"))
+        a.addButton(withTitle: T("Cancel", "إلغاء"))
+        NSApp.activate(ignoringOtherApps: true)
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        if #available(macOS 13.0, *) { try? SMAppService.mainApp.unregister() }
+        if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
+        try? FileManager.default.trashItem(at: Bundle.main.bundleURL, resultingItemURL: nil)
+        exit(0)
+    }
 
     // MARK: updates (GitHub Releases)
 

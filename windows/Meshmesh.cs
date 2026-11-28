@@ -19,6 +19,11 @@ using System.Windows.Forms;
 using System.Net;
 using System.Text.RegularExpressions;
 
+[assembly: System.Reflection.AssemblyTitle("Meshmesh")]
+[assembly: System.Reflection.AssemblyProduct("Meshmesh")]
+[assembly: System.Reflection.AssemblyCompany("Mustafa Alaswany")]
+[assembly: System.Reflection.AssemblyInformationalVersion(Meshmesh.Program.Version)]
+
 namespace Meshmesh
 {
     static class Native
@@ -877,7 +882,7 @@ namespace Meshmesh
         bool locked; bool comboDown;
         IntPtr screenDC, memDC, dib, oldObj, bits; Bitmap surface; Graphics gfx; int sw_, sh_;
         NotifyIcon tray; ContextMenuStrip menu;
-        ToolStripMenuItem miUpdate; string updateTag, updateUrl; bool updating;
+        ToolStripMenuItem miUpdate; string updateTag, updateUrl; bool updating, removing;
         ToolStripMenuItem miLock, miPrivacy, miStartup, miSize, miOpacity, miCoat, miBoard;
         bool mouseDown, dragging; Point downCursor, downLoc;
         IntPtr hook = IntPtr.Zero; Native.HookProc hookProc;
@@ -1204,10 +1209,12 @@ namespace Meshmesh
             miUpdate.Click += delegate { if (updateTag != null) StartUpdate(true); else CheckForUpdate(true); };
             ToolStripMenuItem miAbout = new ToolStripMenuItem(T("Meshmesh ", "مشمش ") + "v" + Program.Version);
             miAbout.Click += delegate { try { Process.Start("https://github.com/" + Program.Repo); } catch { } };
+            ToolStripMenuItem miRemove = new ToolStripMenuItem(T("Uninstall Meshmesh…", "إلغاء التثبيت…"));
+            miRemove.Click += delegate { if (Program.Uninstall(arabic)) { removing = true; Close(); } };
             ToolStripMenuItem exit = new ToolStripMenuItem(T("Exit", "خروج"));
             exit.Click += delegate { Close(); };
             menu.Items.AddRange(new ToolStripItem[] { miSpecies, miCoat, miBoard, miSize, miOpacity, miPlace, new ToolStripSeparator(),
-                miAnger, miPrivacy, miLock, miStartup, new ToolStripSeparator(), miLang, miUpdate, miAbout, exit });
+                miAnger, miPrivacy, miLock, miStartup, new ToolStripSeparator(), miLang, miUpdate, miAbout, miRemove, exit });
             if (tray != null) tray.ContextMenuStrip = menu;
             if (old != null) old.Dispose();
         }
@@ -1401,7 +1408,7 @@ namespace Meshmesh
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
-            SaveSettings();
+            if (!removing) SaveSettings();
             timer.Stop();
             if (hook != IntPtr.Zero) Native.UnhookWindowsHookEx(hook);
             tray.Visible = false; tray.Dispose();
@@ -1415,9 +1422,47 @@ namespace Meshmesh
         public const string Version = "1.0.0";
         public const string Repo = "MustafaAswany/meshmesh";
 
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Meshmesh";
+
+        // Removes everything Meshmesh put on this PC, then deletes the exe after this process exits.
+        public static bool Uninstall(bool arabic)
+        {
+            string q = arabic ? "متأكد إنك عايز تمسح مشمش من الجهاز؟" : "Remove Meshmesh from this PC?";
+            if (MessageBox.Show(q, arabic ? "مشمش" : "Meshmesh", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                    MessageBoxDefaultButton.Button2, arabic ? MessageBoxOptions.RightAlign | MessageBoxOptions.RtlReading : 0) != DialogResult.Yes)
+                return false;
+            int me = Process.GetCurrentProcess().Id;
+            foreach (Process p in Process.GetProcessesByName("Meshmesh")) { try { if (p.Id != me) p.Kill(); } catch { } }
+            try { using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey, true)) if (k != null) k.DeleteValue("Meshmesh", false); } catch { }
+            try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false); } catch { }
+            foreach (Environment.SpecialFolder f in new Environment.SpecialFolder[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.DesktopDirectory })
+                try { string l = Path.Combine(Environment.GetFolderPath(f), "Meshmesh.lnk"); if (File.Exists(l)) File.Delete(l); } catch { }
+            try { string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Meshmesh"); if (Directory.Exists(d)) Directory.Delete(d, true); } catch { }
+            try
+            {
+                string exe = Application.ExecutablePath, dir = Path.GetDirectoryName(exe);
+                string own = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Meshmesh");
+                string cmd = "/c ping -n 3 127.0.0.1 >nul & del /f /q \"" + exe + "\"";
+                if (string.Equals(dir.TrimEnd('\\'), own.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) cmd += " & rmdir /s /q \"" + dir + "\"";
+                ProcessStartInfo psi = new ProcessStartInfo("cmd.exe", cmd);
+                psi.WindowStyle = ProcessWindowStyle.Hidden; psi.CreateNoWindow = true; psi.UseShellExecute = false;
+                Process.Start(psi);
+            }
+            catch { }
+            return true;
+        }
+
         [STAThread]
         static int Main(string[] args)
         {
+            if (args.Length > 0 && args[0] == "--uninstall")
+            {
+                bool ar = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ar";
+                try { foreach (string line in File.ReadAllLines(Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Meshmesh"), "settings.ini"))) if (line.Trim() == "lang=ar") ar = true; else if (line.Trim() == "lang=en") ar = false; } catch { ar = true; }
+                Uninstall(ar);
+                return 0;
+            }
             try { string old = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "Meshmesh.old.exe"); if (File.Exists(old)) File.Delete(old); } catch { }
             // Developer preview: Meshmesh.exe --snapshot out.png [scenario] [coat] [board] [scale]
             if (args.Length >= 2 && args[0] == "--snapshot") return Snapshot(args);
