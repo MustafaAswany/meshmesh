@@ -1,9 +1,7 @@
-أول إصدار من **مشمش** — قطة وسحلية وتمساح بيكتبوا معاك على الويندوز والماك.
-
-**التثبيت:** الأوامر في صفحة المشروع: https://github.com/MustafaAswany/meshmesh
+- نسخة الماك بقت متوقّعة بشهادة ثابتة، فإذن Accessibility مش هيتطلب تاني بعد التحديثات.
+- زرار "إلغاء التثبيت" في القايمة، والبرنامج بيظهر في Settings ← Apps على الويندوز.
 
 ---
 
-First release of **Meshmesh** — a desktop pet (cat, lizard, crocodile) that types along with you.
-Install commands: https://github.com/MustafaAswany/meshmesh
-Windows: `Meshmesh.exe` · Mac: `Meshmesh-mac.zip`
+- The Mac app is now signed with a stable certificate, so Accessibility permission survives updates.
+- "Uninstall" in the menu; on Windows it also shows up in Settings → Apps.
