@@ -1,13 +1,11 @@
 name: Build & Release
 
-# Every push builds Windows + Mac. Publishing a GitHub Release (or pushing a tag like v1.0.1)
-# builds that version and attaches the apps to the release; installed copies update themselves.
+# Every push to main builds Windows + Mac.
+# When the number in the VERSION file is new (no release with that tag yet), the same run
+# publishes release v<VERSION> with both apps attached. Installed copies then update themselves.
 on:
   push:
     branches: [main]
-    tags: ['v*']
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -19,11 +17,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Set version from tag
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Stamp version
         shell: pwsh
         run: |
-          $v = "${{ github.ref_name }}".TrimStart('v')
+          $v = (Get-Content VERSION -Raw).Trim()
           (Get-Content windows/Meshmesh.cs -Raw -Encoding utf8) -replace 'public const string Version = "[^"]*"', "public const string Version = `"$v`"" | Set-Content windows/Meshmesh.cs -Encoding utf8
 
       - name: Build
@@ -52,10 +49,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Set version from tag
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Stamp version
         run: |
-          v="${GITHUB_REF_NAME#v}"
+          v="$(tr -d '[:space:]' < VERSION)"
           sed -i '' -E "s/let appVersion = \"[^\"]*\"/let appVersion = \"$v\"/" mac/Sources/main.swift
 
       - name: Import signing certificate
@@ -96,27 +92,29 @@ jobs:
             mac/build/preview-mac-*.png
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
     needs: [windows, mac]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
-      - name: Publish release
+        with:
+          path: art
+      - name: Publish release if VERSION is new
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          TAG="${GITHUB_REF_NAME}"
-          FILES="windows/Meshmesh.exe mac/Meshmesh-mac.zip"
+          TAG="v$(tr -d '[:space:]' < VERSION)"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" $FILES --clobber
-          else
-            gh release create "$TAG" $FILES --title "Meshmesh $TAG" --notes "Download for Windows: Meshmesh.exe — for Mac: Meshmesh-mac.zip. Installed copies update themselves."
+            echo "Release $TAG already exists - nothing to publish."
+            exit 0
           fi
+          gh release create "$TAG" art/windows/Meshmesh.exe art/mac/Meshmesh-mac.zip \
+            --target "$GITHUB_SHA" --title "Meshmesh $TAG" --notes-file RELEASE_NOTES.md
 
   # Puts the rendered previews on the ci-previews branch so they can be checked without downloading artifacts.
   previews:
-    if: always() && !startsWith(github.ref, 'refs/tags/v')
+    if: always()
     needs: [windows, mac]
     runs-on: ubuntu-latest
     steps:
